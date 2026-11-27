@@ -7,7 +7,10 @@ policy here is generated and timed in the same job, against the same dense:
   - run 3's best, a control that links this job to run 3's audit (4.39x there);
   - the hand-tuned policies: dKV-Cache-Decode's setting (refresh every 8 steps, delay 1),
     the fastest feasible hand-tuned policies of the tau study (depth_22_r8,
-    gene_padding_16) and its fastest hand-tuned policy overall (refresh_256_r4).
+    gene_padding_16) and its fastest hand-tuned policy overall (refresh_256_r4);
+  - dkv_reference_un: dkv_reference with dKV-Cache's own alignment for Dream-architecture
+    models (shift_type="un" in its code). dkv_reference keeps the earlier runs' "right"
+    alignment, so the pair differs only in which row a committed token's cache belongs to.
 
 Each policy is generated free-running at batch one on the 96 audit tasks and scored on the
 base tests, then timed at batch 8 against dense, as ``constrained_kv_policy_search audit``
@@ -25,6 +28,7 @@ from typing import Any
 
 import torch
 
+from dlm_kv_policy.dkv_decode_refresh_policy import DKVDecodeRefreshPolicy
 from dlm_kv_policy.kv_policy_experiment_config import load_kv_policy_experiment_config
 from evolution.constrained_kv_policy_search import GPU, generation_dir, stop_ids
 from evolution.nsga2_kv_policy_search import EvaluatedKVPolicy, KVRefreshPolicyGenome
@@ -38,6 +42,7 @@ HAND_TUNED_PANEL = [
     ("refresh_256_r4", 256, 1, 4, 32, "split+recent"),
 ]
 HAND_TUNED_GENOMES = {"gene_padding_16": KVRefreshPolicyGenome(1, 8, 22, 0, 4, padding_window=16)}
+HAND_TUNED_FIXED = {"dkv_reference_un": DKVDecodeRefreshPolicy(name="dkv_reference_un", cache_reloading_step=8, shift="un")}
 # Measured at batch 8 in the tau study (2026-11-07), on an older, slower backend.
 TAU_STUDY_MEASURED = {"dkv_reference": 1.78, "depth_22_r8": 2.07, "refresh_256_r4": 2.64, "gene_padding_16": 2.09}
 RUN3_BEST = "ga_d2_r16_l1_t0_p128_n4_w8_m16_split_pad64_h0.5full"
@@ -77,6 +82,8 @@ def run(config_path: Path, search: Path, output: Path) -> None:
     for name, genome in HAND_TUNED_GENOMES.items():
         entries.append((name, "hand_tuned", genome.policy(stops), {"genome": genome.to_dict(),
                                                                     "tau_study_measured_speedup": TAU_STUDY_MEASURED[name]}))
+    for name, policy in HAND_TUNED_FIXED.items():
+        entries.append((name, "hand_tuned", policy, {"shift": policy.shift}))
     entries.append((RUN3_BEST, "run3_best", start[RUN3_BEST].genome.policy(stops),
                     {"genome": start[RUN3_BEST].genome.to_dict(), **search_numbers(start[RUN3_BEST])}))
     for item in population:

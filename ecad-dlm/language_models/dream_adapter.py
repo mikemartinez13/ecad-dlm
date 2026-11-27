@@ -8,6 +8,7 @@ import torch
 from language_models.diffucoder_loader import load_diffucoder_model_and_tokenizer
 from dlm_kv_policy.batched_diffucoder_backend import BatchedDiffuCoderKVBackend
 from dlm_kv_policy.dense_diffucoder_baseline import BatchedDenseDiffuCoderBaseline
+from dlm_kv_policy.dllm_cache_dream_backend import DLLMCacheControl, DLLMCacheDreamBackend
 from dlm_kv_policy.diffucoder_denoising_sampler import DiffuCoderDenoisingSampler
 from dlm_kv_policy.teacher_forcing import load_top_p_logits
 
@@ -25,13 +26,23 @@ def finite_padding_mask(mask):
 
 
 class DreamAdapter:
-    def __init__(self, path, device="cuda", dtype="bfloat16"):
+    def __init__(self, path, device="cuda", dtype="bfloat16", prompt_format="chat"):
+        if prompt_format not in ("chat", "bos"):
+            raise ValueError(f"Unknown prompt_format: {prompt_format}")
+        self.prompt_format = prompt_format
         self.model, self.tokenizer = load_diffucoder_model_and_tokenizer(path, device=device, dtype=dtype)
         self.device = device
         self.top_p_logits = load_top_p_logits(self.model)
         self.stop_ids = {x for x in (self.tokenizer.eos_token_id, self.tokenizer.pad_token_id) if x is not None}
 
     def prepare(self, prompts):
+        if self.prompt_format == "bos":
+            # dLLM-Cache's lm-eval wrapper (eval_model/Dream.py, add_bos_token=true): the raw
+            # prompt after the BOS text, no chat template, left padding, and no truncation
+            # (its length check compares the batch size, so it never cuts).
+            encoded = self.tokenizer([self.tokenizer.bos_token + p for p in prompts], padding=True,
+                                     return_tensors="pt")
+            return encoded.input_ids.to(self.device), encoded.attention_mask.to(self.device)
         # Official Dream-Instruct harness: one user message; no injected system prompt.
         texts = [self.tokenizer.apply_chat_template([{"role": "user", "content": p}],
                  tokenize=False, add_generation_prompt=True) for p in prompts]
@@ -42,6 +53,8 @@ class DreamAdapter:
     def backend(self, genome=None, generation=None, grouped_attention=False):
         if genome is None:
             return BatchedDenseDiffuCoderBaseline(self.model)
+        if isinstance(genome, DLLMCacheControl):
+            return DLLMCacheDreamBackend(self.model, genome)
         backend = BatchedDiffuCoderKVBackend(self.model, genome.policy(self.stop_ids),
                                             grouped_attention=grouped_attention)
         if generation is not None:
@@ -57,8 +70,13 @@ class DreamAdapter:
 
     def generate(self, ids, mask, generation, genome=None, history=False, grouped_attention=False):
         backend = self.backend(genome, generation, grouped_attention)
-        return DiffuCoderDenoisingSampler(backend).generate(ids, attention_mask=mask,
-                  collect_history=history, **self.settings(generation))
+        try:
+            return DiffuCoderDenoisingSampler(backend).generate(ids, attention_mask=mask,
+                      collect_history=history, **self.settings(generation))
+        finally:
+            # dLLM-Cache's hook is global to the shared model; remove it after every run.
+            if isinstance(backend, DLLMCacheDreamBackend):
+                backend.close()
 
     @torch.no_grad()
     def native(self, ids, mask, generation, history=False):

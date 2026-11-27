@@ -32,6 +32,8 @@ results/diffucoder_cache_validation/
 /slurm-*.out
 # Pinned upstream checkout; provenance and installation are in DREAM_REASONING.md.
 /Dream/
+# Pinned dLLM-Cache checkout for the Dream control; see assets/docs/dllm_cache_sources.json.
+/dLLM-cache/
 
 # Pycharm
 .idea/

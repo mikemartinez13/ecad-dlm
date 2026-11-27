@@ -1,0 +1,104 @@
+[
+  {
+    "policy_name": "ga_d2_r32_l1_t0_n2_w16_m8_split+recent_pad32_h1local",
+    "genome": {
+      "delay": 2,
+      "refresh_interval": 32,
+      "refresh_depth": 1,
+      "terminal_refresh": 0,
+      "masked_window": 16,
+      "protected_size": 8,
+      "protected_rule": "split+recent",
+      "prompt_refresh_interval": 0,
+      "local_refresh_radius": 2,
+      "padding_window": 32,
+      "entropy_threshold": 1.0,
+      "entropy_scope": "local"
+    },
+    "objectives": {
+      "quality_loss": 0.03465966864604597,
+      "compute_fraction": 0.11551932380032172,
+      "predicted_seconds": null,
+      "cost": 0.11551932380032172
+    },
+    "violation": 0.0,
+    "constraints": {
+      "ear": 0.965340331353954,
+      "ear_95_ci": [
+        0.9624171169585287,
+        0.9682217049463336
+      ],
+      "tail_ear": 0.9449530357484347,
+      "padded_compute_fraction": 0.11551932380032172,
+      "answer_coverage": 0.9936042518086379
+    }
+  },
+  {
+    "policy_name": "ga_d2_r32_l1_t0_n2_w16_m8_split+recent_pad32",
+    "genome": {
+      "delay": 2,
+      "refresh_interval": 32,
+      "refresh_depth": 1,
+      "terminal_refresh": 0,
+      "masked_window": 16,
+      "protected_size": 8,
+      "protected_rule": "split+recent",
+      "prompt_refresh_interval": 0,
+      "local_refresh_radius": 2,
+      "padding_window": 32,
+      "entropy_threshold": 0.0,
+      "entropy_scope": "local"
+    },
+    "objectives": {
+      "quality_loss": 0.03466829772541946,
+      "compute_fraction": 0.1155350955158761,
+      "predicted_seconds": null,
+      "cost": 0.1155350955158761
+    },
+    "violation": 0.0,
+    "constraints": {
+      "ear": 0.9653317022745805,
+      "ear_95_ci": [
+        0.9624144159963623,
+        0.9682254686221189
+      ],
+      "tail_ear": 0.9449530357484347,
+      "padded_compute_fraction": 0.1155350955158761,
+      "answer_coverage": 0.9935202464322938
+    }
+  },
+  {
+    "policy_name": "ga_d3_r32_l1_t0_n2_w16_m8_split+recent_pad32_h1local",
+    "genome": {
+      "delay": 3,
+      "refresh_interval": 32,
+      "refresh_depth": 1,
+      "terminal_refresh": 0,
+      "masked_window": 16,
+      "protected_size": 8,
+      "protected_rule": "split+recent",
+      "prompt_refresh_interval": 0,
+      "local_refresh_radius": 2,
+      "padding_window": 32,
+      "entropy_threshold": 1.0,
+      "entropy_scope": "local"
+    },
+    "objectives": {
+      "quality_loss": 0.03428460254652699,
+      "compute_fraction": 0.11565743564801659,
+      "predicted_seconds": null,
+      "cost": 0.11565743564801659
+    },
+    "violation": 0.0,
+    "constraints": {
+      "ear": 0.965715397453473,
+      "ear_95_ci": [
+        0.9628602179582517,
+        0.9685843950361575
+      ],
+      "tail_ear": 0.9446738442496571,
+      "padded_compute_fraction": 0.11565743564801659,
+      "answer_coverage": 0.9929802097575052
+    }
+  }
+]

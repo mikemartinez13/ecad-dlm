@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # CS cluster paths. Started through scripts/slurm/run_frozen.sh; resources are explicit in sbatch.
 set -euo pipefail
-MODE="${1:?proxy, cost or report}"
+MODE="${1:?proxy, cost, report or search-plus}"
 shift
 cd "${SLURM_SUBMIT_DIR:?Start through scripts/slurm/run_frozen.sh}"
 export PYTHONPATH="$PWD/ecad-dlm:$PWD${PYTHONPATH:+:$PYTHONPATH}"
@@ -19,10 +19,13 @@ fi
 case "$MODE" in
     proxy) nvidia-smi; srun "$PYTHON_BIN" -u -m experiments.proxy_recheck run "$@" ;;
     cost) nvidia-smi; srun "$PYTHON_BIN" -u -m experiments.batched_cost_model "$@" ;;
-    report)
+    report|search-plus)
         if ! command -v apptainer >/dev/null 2>&1; then
             set +u; source /etc/profile.d/modules.sh; module load apptainer; set -u
         fi
-        "$PYTHON_BIN" -u -m experiments.proxy_recheck report "$@" ;;
+        case "$MODE" in
+            report) "$PYTHON_BIN" -u -m experiments.proxy_recheck report "$@" ;;
+            search-plus) "$PYTHON_BIN" -u -m evolution.constrained_kv_policy_search plus "$@" ;;
+        esac ;;
     *) echo "Unknown mode: $MODE" >&2; exit 2 ;;
 esac

@@ -23,6 +23,8 @@ from language_models.reasoning_tasks import load_tasks, score_response, ROOT, SC
 from dlm_kv_policy.batched_teacher_forcing import teacher_force_batch, commit_steps
 from dlm_kv_policy.denoising_token_state import DenoisingTokenState
 from dlm_kv_policy.diffucoder_denoising_sampler import DiffuCoderDenoisingSampler
+from dlm_kv_policy.dkv_decode_refresh_policy import DKVDecodeRefreshPolicy
+from dlm_kv_policy.dllm_cache_dream_backend import DLLMCacheControl
 from dlm_kv_policy.kv_policy_experiment_config import KVPolicyNSGA2SearchConfig
 from evolution.nsga2_kv_policy_search import (KVRefreshPolicyGenome as Genome, EvaluatedKVPolicy,
     environmental_selection, offspring_population, _random_genome)
@@ -99,7 +101,8 @@ class Experiment:
         self.batch = int(config['batch_size'])
         if self.batch < 8:
             raise ValueError('Dream reasoning experiments require batch size >= 8')
-        self.adapter = adapter if adapter is not None else DreamAdapter(config['model_path'])
+        self.adapter = adapter if adapter is not None else DreamAdapter(config['model_path'],
+            prompt_format=config.get('prompt_format', 'chat'))
         self.shape = ModelShape.from_model(self.adapter.model)
         self.data = Path(config['data_root'])
         self.grouped = config.get('grouped_attention', False)
@@ -438,7 +441,14 @@ class Experiment:
     def audit_policies(self):
         path = Path(self.config.get('finalists_path', self.output/'finalists.json'))
         finalists = json.loads(path.read_text())
-        policies = {'dkv8':PANEL['dkv8']} if self.config.get('audit_control', True) else {}
+        if 'audit_controls' in self.config:
+            # Named fixed policies in place of dkv8: DKVDecodeRefreshPolicy fields, or
+            # kind: dllm_cache with DLLMCacheControl fields.
+            kinds = {'dkv':DKVDecodeRefreshPolicy, 'dllm_cache':DLLMCacheControl}
+            policies = {name:kinds[raw.get('kind', 'dkv')].from_dict(name, raw)
+                        for name,raw in self.config['audit_controls'].items()}
+        else:
+            policies = {'dkv8':PANEL['dkv8']} if self.config.get('audit_control', True) else {}
         policies.update({r['policy_name']:Genome.from_dict(r['genome']) for r in finalists})
         return policies
 

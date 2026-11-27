@@ -1,0 +1,37 @@
+{
+  "repository": "https://github.com/maomaocun/dLLM-cache",
+  "commit": "17235bffc8c5b587a2dc6f7dc76fcd01eab76e3a",
+  "license": "Apache-2.0",
+  "local_directory": "dLLM-cache",
+  "paper": "https://arxiv.org/abs/2506.06295",
+  "used_files": [
+    "dLLM-cache/dllm_cache/hooks/cache_hook_Dream.py",
+    "dLLM-cache/dllm_cache/cache/Cache.py"
+  ],
+  "frozen_with_runs": [
+    "dLLM-cache/dllm_cache",
+    "dLLM-cache/LICENSE"
+  ],
+  "adapter": "ecad-dlm/dlm_kv_policy/dllm_cache_dream_backend.py",
+  "modification": "masked_attention replaces cache_hook_Dream.attention, which calls SDPA with attn_mask=None; it applies the layer's attention mask to the computed query rows so left-padded batches do not attend padding keys. Unpadded inputs pass attention_mask=None and compute exactly as upstream.",
+  "published_dream_instruct_gsm8k": {
+    "script": "dLLM-cache/scripts/run_Dream_gsm8k_Instruct.sh",
+    "model": "Dream-org/Dream-v0-Instruct-7B",
+    "task": "gsm8k_cot, 8-shot",
+    "max_new_tokens": 256,
+    "diffusion_steps": 256,
+    "alg": "entropy",
+    "alg_temp": 0.0,
+    "temperature": 0.2,
+    "top_p": 0.95,
+    "add_bos_token": true,
+    "chat_template": "not applied (the script passes no --apply_chat_template to lm-eval)",
+    "batch_size": 2,
+    "prompt_interval_steps": 25,
+    "gen_interval_steps": 2,
+    "transfer_ratio": 0.25
+  },
+  "this_study": "Cache settings kept (25, 2, 0.25); generation follows this study's protocol for every policy: zero-shot GSM8K, Dream's chat template, no added BOS, temperature 0.1, top-p 0.9, batch 8.",
+  "verification": "tests/test_dllm_cache_dream.py (CPU, tiny Dream): every-step refresh equals dense; without padding, logits equal the unmodified hook's exactly; with the fix a padded request matches itself alone, and without it does not; the hook is removed after each generation. A step-by-step replay of the authors' own pipeline (register_cache_Dream + reset_cache + model.diffusion_generate) matched this backend to <= 1.8e-7 in 12 cases (3 seeds x 4 schedules incl. 25/2/0.25), against cached-vs-dense gaps of 3e-2 to 7e-2.",
+  "this_study_8shot": "Second arm (dream7b_gsm8k_cot8_audit_cs.yaml): their protocol except batch 8, length-sorted batches, our seeds and the padding fix: 8-shot gsm8k_cot prompts (scripts/prepare_dream_gsm8k_cot_8shot.py), no chat template, BOS added (prompt_format: bos), temperature 0.2, top-p 0.95, 256/256, entropy."
+}

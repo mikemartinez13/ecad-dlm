@@ -1,0 +1,119 @@
+# CS cluster audit under dLLM-Cache's published Dream-Instruct GSM8K protocol
+# (dLLM-cache/scripts/run_Dream_gsm8k_Instruct.sh): lm-eval gsm8k_cot 8-shot, no chat template,
+# BOS added, temperature 0.2, top-p 0.95, 256 tokens in 256 steps, entropy order. Policies:
+# dense, dLLM-Cache, dKV-Cache-Decode (interval 4, "un"), and searched #3 of the zero-shot
+# search (dream7b_gsm8k_audit_top3_cs.yaml), unchanged, i.e. a transfer test. All 1,319 test
+# questions, paired by task ID with the zero-shot audit. Batch 8 (theirs was 2). Run with stage
+# finish. See DREAM_REASONING.md, "8-shot literature protocol".
+audit_top: 2
+batch_size: 8
+teacher_forcing_batch_size: 8
+teacher_policy_group_size: 16
+data_root: /bigtemp/gqs7zr/ecad-dlm/dream_reasoning/data_v3_gsm8k_cot_8shot
+grouped_attention: false
+model_path: /bigtemp/gqs7zr/cache/huggingface/hub/models--Dream-org--Dream-v0-Instruct-7B/snapshots/05334cb9faaf763692dcf9d8737c642be2b2a6ae
+search:
+  cost_objective: padded_flops
+  crossover_probability: 0.9
+  delays:
+  - 1
+  - 2
+  - 3
+  entropy_scopes:
+  - local
+  - full
+  entropy_thresholds:
+  - 0.0
+  - 0.25
+  - 0.5
+  - 1.0
+  - 1.5
+  generations: 64
+  local_refresh_radii:
+  - 0
+  - 2
+  - 4
+  - 6
+  - 8
+  masked_windows:
+  - 1
+  - 2
+  - 4
+  - 8
+  - 16
+  objective_batch_size: 8
+  padding_windows:
+  - 0
+  - 16
+  - 32
+  - 64
+  - 128
+  - 256
+  population_size: 16
+  prompt_refresh_intervals:
+  - 0
+  - 8
+  - 32
+  - 64
+  - 128
+  - 256
+  protected_rules:
+  - split
+  - split+recent
+  protected_sizes:
+  - 8
+  - 16
+  - 24
+  - 32
+  - 48
+  - 64
+  quality_objective: constrained_ear_flops
+  refresh_depths:
+  - 1
+  - 18
+  - 22
+  - 24
+  refresh_intervals:
+  - 4
+  - 8
+  - 16
+  - 32
+  - 64
+  seed: 20261116
+  terminal_refresh_steps:
+  - 0
+  - 8
+  - 16
+  two_gene_mutation_probability: 0.2
+seed: 20261116
+temperature: 0.2
+top_p: 0.95
+prompt_format: bos
+stages:
+- calibration
+- search
+- audit
+calibration_split: gsm8k_calibration_v2
+search_split: gsm8k_search_96
+quality_metric: flexible_extract
+audit_splits:
+- gsm8k_test
+initial_genomes:
+- delay: 2
+  refresh_interval: 8
+  refresh_depth: 22
+  terminal_refresh: 0
+  masked_window: 4
+  protected_size: 32
+  protected_rule: split+recent
+  prompt_refresh_interval: 32
+  local_refresh_radius: 4
+  padding_window: 0
+  entropy_threshold: 0.0
+  entropy_scope: local
+timing_split: gsm8k_timing
+timing_repeats: 3
+finalists_path: ecad-dlm/experiments/configs/dream7b_gsm8k_cot8_audit.json
+audit_controls:
+  dkv_decode_r4_un: {cache_reloading_step: 4, additional_decoded_forwards: 1, shift: un}
+  dllm_cache: {kind: dllm_cache, prompt_interval_steps: 25, gen_interval_steps: 2, transfer_ratio: 0.25}

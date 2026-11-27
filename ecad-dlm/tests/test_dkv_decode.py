@@ -34,6 +34,26 @@ class DkvDecodePolicyTests(unittest.TestCase):
         self.assertEqual(decision.active.tolist(), [[False, False, True, True]])
         self.assertEqual(decision.reasons["cached_stable"], 2)
 
+    def test_un_shift_recomputes_the_row_before_each_pending_token(self) -> None:
+        # dKV-Cache's Dream setting: row j is live while token j+1 is masked or
+        # within the delay. Rows: prompt, stable, newly decoded, mask, stable.
+        P, S, N, M = (DenoisingTokenCategory.PROMPT, DenoisingTokenCategory.STABLE_DECODED,
+                      DenoisingTokenCategory.NEWLY_DECODED, DenoisingTokenCategory.MASK)
+        policy = DKVDecodeRefreshPolicy(cache_reloading_step=4, shift="un")
+        policy.validate()
+
+        def decide(step):
+            return policy.decide(states=torch.tensor([[P, S, N, M, S]]), decoded_age=torch.tensor([[-1, 2, 1, -1, 5]]),
+                                 token_cache_age=None, cache_ready=True, step=step, total_steps=256, num_layers=28)
+
+        self.assertEqual(decide(2).active.tolist(), [[False, True, True, False, False]])
+        self.assertTrue(decide(4).active.all())
+        self.assertIs(policy.policy({0}), policy)
+        self.assertEqual(DKVDecodeRefreshPolicy.from_dict("x", {"shift": "un"}).shift, "un")
+        self.assertNotIn("shift", DKVDecodeRefreshPolicy().to_dict())
+        with self.assertRaises(ValueError):
+            DKVDecodeRefreshPolicy(shift="un", refresh_depth=22).validate()
+
     def test_delay_and_depth_are_explicit_ablation_coordinates(self) -> None:
         states = torch.tensor(
             [[DenoisingTokenCategory.PROMPT, DenoisingTokenCategory.MASK, DenoisingTokenCategory.NEWLY_DECODED, DenoisingTokenCategory.STABLE_DECODED]]

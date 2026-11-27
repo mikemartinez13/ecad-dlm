@@ -176,5 +176,28 @@ class NativeDreamTests(unittest.TestCase):
                     self.assertTrue(all(abs(v-1)<1e-5 for v in step['ear']))
 
 
+class DreamPromptFormatTests(unittest.TestCase):
+    def test_bos_format_matches_dllm_cache_wrapper(self):
+        import yaml
+        from transformers import AutoTokenizer
+        path=Path(yaml.safe_load((Path(__file__).parents[1]/'experiments/configs/dream7b_gsm8k_cot8_audit_cs.yaml').read_text())['model_path'])
+        if not (path/'tokenizer_config.json').is_file():
+            self.skipTest('Local Dream tokenizer unavailable')
+        tokenizer=AutoTokenizer.from_pretrained(path,trust_remote_code=True)
+        tokenizer.padding_side='left'
+        adapter=DreamAdapter.__new__(DreamAdapter)
+        adapter.tokenizer,adapter.device,adapter.prompt_format=tokenizer,'cpu','bos'
+        prompts=['Q: 1+1?\nA: 2. The answer is 2.\n\nQ: 2+2?\nA:','Q: Long question about many apples and pears?\nA:']
+        ids,mask=adapter.prepare(prompts)
+        # eval_model/Dream.py: bos_token + prompt, default special tokens, left padding,
+        # mask = ids != pad.
+        expected=tokenizer([tokenizer.bos_token+p for p in prompts],return_tensors='pt',padding=True,padding_side='left').input_ids
+        self.assertTrue(torch.equal(ids,expected))
+        self.assertTrue(torch.equal(mask.bool(),expected.ne(tokenizer.pad_token_id)))
+        for row,m in zip(ids,mask.bool()):
+            self.assertEqual(row[m][0].item(),tokenizer.bos_token_id)
+        self.assertNotIn('<|im_start|>',tokenizer.decode(ids[0]))
+
+
 if __name__=='__main__':
     unittest.main()

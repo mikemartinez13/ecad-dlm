@@ -371,10 +371,94 @@ Ten focused tests passed before submission, including stochastic native batching
 parity, math scoring, generation continuation without reevaluation, rejection of
 missing predecessors, partial progress, and reporting when no policy is feasible.
 
+## Literature controls for the audit
+
+The audit's controls are set by `audit_controls` in the config (names map to settings);
+without it the audit adds `dkv8` as before. Both controls keep this study's generation
+protocol (zero-shot GSM8K, chat template, temperature 0.1, top-p 0.9, entropy order,
+256 steps for 256 tokens, batch 8) and change only the caching.
+
+**dKV-Cache-Decode** (`kind: dkv`, the default). Its Dream GSM8K setting refreshes every
+4 steps with a one-step delay (paper Table 2). Its Dream code
+(`horseee/dKV-Cache@49a76fc`, `dream_generate.py`) uses `shift_type="un"`: Dream predicts
+token j+1 from row j, so row j stays live until token j+1 is past the delay. The
+`DKVDecodeRefreshPolicy` used by every earlier run (`dkv8`, the search genes) caches row j
+once token j is past the delay, dKV-Cache's "right" shift. `shift: un` gives the published
+rule; a replay of dKV-Cache's own rule on a tiny-model trajectory matched it on every
+cached step. The one remaining difference is our full forward at step 1, where dKV-Cache
+reuses the prompt (one extra prompt pass in 256 steps). The audit runs both shifts at
+interval 4:
+
+```yaml
+audit_controls:
+  dkv_decode_r4_un: {cache_reloading_step: 4, additional_decoded_forwards: 1, shift: un}
+  dkv_decode_r4_right: {cache_reloading_step: 4, additional_decoded_forwards: 1}
+  dllm_cache: {kind: dllm_cache, prompt_interval_steps: 25, gen_interval_steps: 2, transfer_ratio: 0.25}
+```
+
+**dLLM-Cache** (`kind: dllm_cache`). The authors' own Dream hook runs on the Hugging Face
+forward that the dense baseline uses (`dlm_kv_policy/dllm_cache_dream_backend.py`), with
+the settings of their `scripts/run_Dream_gsm8k_Instruct.sh`: prompt refresh every 25
+steps, response refresh every 2, and 25% of response rows (lowest value-vector cosine
+similarity) recomputed per layer in between. Their attention ignores the attention mask,
+so left-padded batches would attend padding keys; `masked_attention` applies the layer's
+mask to the computed query rows and changes nothing for unpadded input. Their published
+run differs in protocol (8-shot `gsm8k_cot` without a chat template, an added BOS,
+temperature 0.2, top-p 0.95, batch 2), so its 3.84x and 4.62x are not expected here:
+much of that saving came from caching the long 8-shot prompt. The 8-shot arm below runs
+their protocol. Speed is measured against
+the same dense forward; the searched policies run on the faster active-row backend, which
+favours them. Provenance and verification: `assets/docs/dllm_cache_sources.json`.
+
+The checkout is pinned at the repository root:
+
+```bash
+git clone https://github.com/maomaocun/dLLM-cache.git dLLM-cache
+git -C dLLM-cache checkout 17235bffc8c5b587a2dc6f7dc76fcd01eab76e3a
+```
+
+Runs freeze only `dLLM-cache/dllm_cache` and `dLLM-cache/LICENSE` (`freeze_source.sh
+--force`), plus `assets/docs/dllm_cache_sources.json`.
+
+## 8-shot literature protocol
+
+A second audit arm (`configs/dream7b_gsm8k_cot8_audit_cs.yaml`) reruns the audit under
+dLLM-Cache's published Dream-Instruct GSM8K protocol, `scripts/run_Dream_gsm8k_Instruct.sh`:
+lm-eval `gsm8k_cot`, 8-shot, no chat template, BOS added, temperature 0.2, top-p 0.95, 256
+tokens in 256 steps, entropy order. It checks whether this harness reproduces their
+published speedup under their own protocol. It also tests whether the zero-shot search's
+policy transfers to long few-shot prompts; the zero-shot audit remains the primary result,
+since zero-shot with the chat template is Dream's own Instruct protocol. 8-shot still means
+one sample per question, so accuracy is single-sample, not pass@8.
+
+- **Prompts.** `scripts/prepare_dream_gsm8k_cot_8shot.py` writes
+  `data_v3_gsm8k_cot_8shot/{gsm8k_test,gsm8k_timing}.jsonl` from `data_v3_96`: the task's
+  eight fixed exemplars (`first_n`) joined as lm-eval's `ContextSampler` does
+  (`"Q: ...\nA: <target>\n\n"`), then the unchanged zero-shot prompt. Task IDs, answers and
+  stop strings are the parent's, so results pair by question with the zero-shot audit.
+  Prompts average 765 tokens (727 to 892) against 84 zero-shot.
+- **Prompt format.** `prompt_format: bos` makes the adapter tokenize `bos_token + prompt`
+  without the chat template, as their `eval_model/Dream.py` does with `add_bos_token=true`.
+  The default `chat` is unchanged.
+- **Policies.** Dense, `dllm_cache` (25/2/0.25), `dkv_decode_r4_un`, and the zero-shot
+  search's third finalist (`configs/dream7b_gsm8k_cot8_audit.json`), the one with no
+  significant accuracy loss there. All 1,319 test questions.
+- **Remaining differences.** Batch 8 (theirs was 2), our length-sorted batching, our seeds,
+  and the padding fix to their hook. Speed is measured against our dense forward on one A100
+  80GB.
+
+Submit with the audit launcher:
+
+```bash
+RUN=dream_gsm8k_cot8_audit_cs_v1 CONFIG=ecad-dlm/experiments/configs/dream7b_gsm8k_cot8_audit_cs.yaml \
+    scripts/slurm/submit_dream_audit_cs.sh
+```
+
 ## Literature sources
 
 - [Official Dream-Instruct recipe](https://github.com/DreamLM/Dream/blob/31f94a60d187e3fd481fee3bbc2c732eb94a879c/eval_instruct/eval.sh)
 - [Fast-dLLM v1](https://arxiv.org/html/2505.22618v1)
 - [Fast-dLLM Dream evaluation](https://github.com/NVlabs/Fast-dLLM/blob/main/v1/dream/eval.md)
 - [d2Cache](https://arxiv.org/abs/2509.23094)
-- [dKV-Cache](https://arxiv.org/abs/2505.15781)
+- [dKV-Cache](https://arxiv.org/abs/2505.15781) and [its code](https://github.com/horseee/dKV-Cache/tree/49a76fcc43b744ec2d960137f216e419317138b1)
+- [dLLM-Cache](https://arxiv.org/abs/2506.06295) and [its code](https://github.com/maomaocun/dLLM-cache/tree/17235bffc8c5b587a2dc6f7dc76fcd01eab76e3a)

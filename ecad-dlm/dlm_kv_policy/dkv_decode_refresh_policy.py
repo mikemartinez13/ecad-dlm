@@ -25,6 +25,13 @@ class DKVDecodeRefreshPolicy:
     ``prompt_refresh_interval`` gives prompt rows their own schedule, as dLLM-Cache
     does: with it set, a periodic full refresh skips the prompt unless the step is
     also a prompt step. Left unset, the prompt refreshes with every full refresh.
+
+    ``shift`` picks which row a committed token's cache entry belongs to. Dream-style
+    models predict token j+1 from row j. ``"right"`` (the default, used by every
+    earlier run) caches row j once token j is past the delay. ``"un"`` is dKV-Cache's
+    Dream setting (``shift_type="un"`` in its dream_generate.py): row j stays live
+    until token j+1 is past the delay, so every masked token is predicted from a
+    freshly computed row.
     """
 
     name: str = "dkv_decode_reference"
@@ -35,6 +42,13 @@ class DKVDecodeRefreshPolicy:
     local_refresh_radius: int = 0
     terminal_full_refresh_steps: int = 0
     force_dense: bool = False
+    shift: str = "right"
+
+    def policy(self, stop_ids: set[int] | None = None) -> "DKVDecodeRefreshPolicy":
+        """Lets a fixed policy stand where a search genome is expected."""
+
+        del stop_ids
+        return self
 
     @classmethod
     def from_dict(cls, name: str, raw: Any) -> "DKVDecodeRefreshPolicy":
@@ -53,6 +67,7 @@ class DKVDecodeRefreshPolicy:
             ),
             local_refresh_radius=int(raw.get("local_refresh_radius", 0)),
             terminal_full_refresh_steps=int(raw.get("terminal_full_refresh_steps", 0)),
+            shift=str(raw.get("shift", "right")),
         )
 
     def validate(self) -> None:
@@ -64,9 +79,14 @@ class DKVDecodeRefreshPolicy:
             raise ValueError("prompt_refresh_interval must be positive when set")
         if self.local_refresh_radius < 0 or self.terminal_full_refresh_steps < 0:
             raise ValueError("local and terminal refresh parameters must be non-negative")
+        if self.shift not in ("right", "un"):
+            raise ValueError("shift must be 'right' or 'un'")
+        if self.shift == "un" and (self.refresh_depth > 1 or self.prompt_refresh_interval or self.local_refresh_radius):
+            raise ValueError("shift='un' is the plain dKV-Decode control; depth, prompt and local genes are unsupported")
 
     def to_dict(self) -> dict[str, Any]:
-        return {
+        # Earlier records have no shift key; it is written only when it differs.
+        return {**({"shift": self.shift} if self.shift != "right" else {}),
             "cache_reloading_step": self.cache_reloading_step,
             "additional_decoded_forwards": self.additional_decoded_forwards,
             "refresh_depth": self.refresh_depth,
@@ -112,6 +132,10 @@ class DKVDecodeRefreshPolicy:
             decoded = newly_decoded | states.eq(int(DenoisingTokenCategory.STABLE_DECODED))
             delayed = decoded & decoded_age.ge(0) & decoded_age.le(self.additional_decoded_forwards)
             active = mask | delayed
+            if self.shift == "un":
+                # Row j predicts token j+1: recompute it while token j+1 is masked or
+                # within the delay. The last row predicts nothing and stays cached.
+                active = torch.cat((active[:, 1:], torch.zeros_like(active[:, :1])), dim=1) & valid
             # A depth boundary is useful only if stable rows actually enter
             # the backend. They resume from the cached shallow boundary, so
             # only layers refresh_depth..L are recomputed.

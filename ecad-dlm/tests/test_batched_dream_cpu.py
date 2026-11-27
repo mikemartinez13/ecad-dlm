@@ -57,6 +57,14 @@ class TinyDreamTests(unittest.TestCase):
                     b = DiffuCoderDenoisingSampler(build_backend(self.model, **options)).generate(
                         prompt, attention_mask=None, **self.settings)
                     self.assertTrue(all(torch.equal(x, y) for x,y in zip(a.history, b.history)))
+        # dKV-Cache's "un" alignment through both backends.
+        base = DKVDecodeRefreshPolicy(cache_reloading_step=8, shift='un')
+        prompt = torch.tensor([[5, 6, 7]])
+        a = DiffuCoderDenoisingSampler(build_backend(self.model, base=base, reference=True)).generate(
+            prompt, attention_mask=None, **self.settings)
+        b = DiffuCoderDenoisingSampler(build_backend(self.model, base=base)).generate(
+            prompt, attention_mask=None, **self.settings)
+        self.assertTrue(all(torch.equal(x, y) for x,y in zip(a.history, b.history)))
 
     def test_native_dense_padding_is_finite_and_matches_unpadded_requests(self):
         x = torch.tensor([[0, 0, 5, 63, 63, 63], [5, 6, 7, 63, 63, 63]])
