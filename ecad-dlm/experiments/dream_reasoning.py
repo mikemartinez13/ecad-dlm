@@ -404,7 +404,10 @@ class Experiment:
                 self.activity(stage='search',generation=generation+1,candidate=candidate+1,
                               population=settings.population_size)
                 metrics = proxies[genome.name]
-                violation = max(0.,threshold['min_ear']-metrics['ear_95_ci'][0]) + max(0.,threshold['min_tail_ear']-metrics['tail_ear'])
+                # Answer coverage (search.min_answer_coverage, default 0.99) as in the DiffuCoder search:
+                # EAR alone missed searched #3's 8-shot failure, where coverage fell to 0.970.
+                violation = (max(0.,threshold['min_ear']-metrics['ear_95_ci'][0]) + max(0.,threshold['min_tail_ear']-metrics['tail_ear'])
+                             + max(0.,settings.min_answer_coverage-metrics['answer_coverage']))
                 cost = metrics['padded_compute_fraction']
                 evaluated.append(EvaluatedKVPolicy(genome,1-metrics['ear'],cost,cost=cost,violation=violation,
                     constraints={k:v for k,v in metrics.items() if k!='tasks'}))

@@ -168,7 +168,10 @@ answer accuracy, paired bootstrap intervals, gains/losses, and rank correlation.
 It anchors exploratory mean-lower-bound and tail EAR constraints to the conservative
 dKV-style control. This is a starting search region, not an accuracy guarantee;
 there is no downstream accuracy pass/fail gate. Thresholds and raw data are retained
-for later sensitivity analysis. Coverage is reported, not imposed as a new constraint.
+for later sensitivity analysis. Answer coverage is also a constraint (`search.min_answer_coverage`,
+default 0.99, as in the DiffuCoder search), added on 2026-11-29 after searched #3 passed both EAR
+floors on 8-shot prompts yet lost 12.7 points, with coverage at 0.970 (zero-shot: 0.993).
+Searches run before that date, including `dream_gsm8k_shared_96_v4`, used the two EAR constraints only.
 
 All 12 genes remain open in `dream7b_reasoning_pilot.yaml`. The optimizer reuses
 the existing constrained-domination NSGA-II selection, crossover, and mutation.
