@@ -60,7 +60,7 @@ submit calibration '' calibration
 FIRST_JOB="$LAST_JOB"
 for ((generation=0; generation<GENERATIONS; generation++)); do
     printf -v key 'g%03d' "$generation"
-    submit "$key" "$LAST_JOB" search --generation "$generation"
+    submit "$key" "$LAST_JOB" search --generation "$generation" --optimize_proxy
 done
 submit audit "$LAST_JOB" finish
 PYTHONPATH="$REPO/ecad-dlm" "$PY" -c 'import sys; from pathlib import Path; from experiments.dream_search_progress import publish; publish(Path(sys.argv[1]))' "$OUT"

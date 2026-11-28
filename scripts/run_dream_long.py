@@ -61,7 +61,7 @@ def main():
         status('running',stage)
         print(f'Michael, continuing {stage}; allocation budget remaining {remaining/3600:.2f} hours.',flush=True)
         command=[sys.executable,'-u','-m','experiments.dream_reasoning',stage,
-                 '--config',str(snapshot/'config.yaml'),'--output',str(output)]
+                 '--config',str(snapshot/'config.yaml'),'--output',str(output),'--optimize_proxy']
         process=subprocess.Popen(command,start_new_session=True)
         try:
             code=process.wait(timeout=remaining)

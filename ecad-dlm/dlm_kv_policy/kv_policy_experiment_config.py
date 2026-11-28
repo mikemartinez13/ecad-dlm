@@ -140,7 +140,7 @@ class KVPolicyNSGA2SearchConfig:
 
     def validate(self) -> None:
         choices = self.choices()
-        if self.quality_objective not in {"base_regression_rate", "teacher_forcing_divergence", "constrained_batched_time", "constrained_ear_flops"}:
+        if self.quality_objective not in {"base_regression_rate", "teacher_forcing_divergence", "constrained_batched_time", "constrained_ear_flops", "constrained_qaccuracy_flops"}:
             raise ValueError(
                 "Unknown evolution.quality_objective"
             )

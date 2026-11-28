@@ -508,12 +508,41 @@ def main():
     parser.add_argument('--generation',type=int,help='Zero-based generation; requires all preceding checkpoints')
     parser.add_argument('--config',type=Path,required=True)
     parser.add_argument('--output',type=Path,required=True)
+    # Search quality signal (QACCURACY_SEARCH.md). Free-running accuracy is the default;
+    # --optimize_proxy is the teacher-forced EAR and answer-coverage search of earlier runs.
+    mode=parser.add_mutually_exclusive_group()
+    mode.add_argument('--optimize_qaccuracy',action='store_true',help='Free-running paired accuracy (default)')
+    mode.add_argument('--optimize_proxy',action='store_true',help='Teacher-forced EAR and coverage floors')
+    parser.add_argument('--plan',action='store_true',help='qaccuracy: write generation 0 (CPU)')
+    parser.add_argument('--shard',type=int,help='qaccuracy: free-run this shard of a generation (GPU)')
+    parser.add_argument('--shards',type=int,help='qaccuracy: number of shards; shard 0 is dense')
+    parser.add_argument('--select',action='store_true',help='qaccuracy: select and plan the next generation (CPU)')
+    # Engineering optimizations for the qaccuracy search (opt-in; the same for every job of a run).
+    parser.add_argument('--batch_size',type=int,help='qaccuracy: requests per batch (default: the config\'s)')
+    parser.add_argument('--cap_parent_tests',type=int,help='qaccuracy: re-test a parent in at most N generations')
+    parser.add_argument('--dense_ahead',action='store_true',help='qaccuracy: run dense for every generation first')
+    parser.add_argument('--early_stop',action='store_true',help='qaccuracy: stop clearly infeasible candidates (needs --dense_ahead)')
     args=parser.parse_args()
+    if args.optimize_proxy and (args.batch_size or args.cap_parent_tests or args.dense_ahead or args.early_stop
+                                or args.plan or args.select or args.shard is not None):
+        parser.error('--plan/--shard/--select and the engineering optimizations belong to the qaccuracy search')
     config=yaml.safe_load(args.config.read_text())
     if args.generation is not None and args.stage != 'search':
         parser.error('--generation is only valid for the search stage')
-    exp=Experiment(config,args.output)
     stages=config.get('stages',['parity','calibration','search','audit']) if args.stage=='all' else [args.stage]
+    if 'search' in stages and not args.optimize_proxy:
+        if args.stage!='search':
+            parser.error('The qaccuracy search runs as a Slurm chain (submit_dream_qaccuracy_cs.sh); '
+                         'pass --optimize_proxy to run the teacher-forced search in this stage list')
+        from experiments.dream_qaccuracy_search import run
+        run(args,config)
+        return
+    if 'search' in stages:
+        marker=args.output/'search_mode.json'
+        if marker.exists() and json.loads(marker.read_text())['mode']!='proxy':
+            parser.error(f'{args.output} holds a qaccuracy search')
+        save(marker,{'mode':'proxy'})
+    exp=Experiment(config,args.output)
     if args.stage=='finish':
         stages=['audit','timing']
         # Audit scoring and timing need no teacher-forcing trajectories.
