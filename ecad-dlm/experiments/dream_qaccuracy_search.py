@@ -14,7 +14,8 @@ All three read and write under <output>/qsearch/generation_NNN/ and are safe to 
 
 Engineering optimizations (opt-in; fixed for a run, recorded in qsearch/options.json):
   --batch_size N        requests per batch for dense and candidates alike (default: the config's)
-  --cap_parent_tests N  re-test a parent in at most N generations; after that it keeps its totals
+  --cap_parent_tests N  test a policy in at most N generations, counting its first (1 = never
+                        re-test parents); after that it keeps its totals
   --dense_ahead         dense runs for every generation's draw before the search (its own array),
                         so each generation waits only for the candidates
   --early_stop          stop a candidate once its partial counts already fail the non-inferiority

@@ -17,7 +17,7 @@ engineering optimizations are opt-in and fixed for a run (`qsearch/options.json`
 | Option | Effect |
 | --- | --- |
 | `--batch_size N` | Requests per batch for dense and candidates alike (config default 4, for 20 GB GPUs) |
-| `--cap_parent_tests N` | A parent is re-tested in at most N generations, then keeps its accumulated counts |
+| `--cap_parent_tests N` | A policy is tested in at most N generations, counting its first (1 = parents are never re-tested), then keeps its accumulated counts |
 | `--dense_ahead` | Dense runs for every generation's draw first, in its own array; generations wait only for candidates |
 | `--early_stop` | After half of a format's questions, a candidate whose counts already fail the test at the 1% level stops and is infeasible (needs `--dense_ahead`) |
 

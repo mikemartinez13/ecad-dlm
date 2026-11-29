@@ -519,7 +519,7 @@ def main():
     parser.add_argument('--select',action='store_true',help='qaccuracy: select and plan the next generation (CPU)')
     # Engineering optimizations for the qaccuracy search (opt-in; the same for every job of a run).
     parser.add_argument('--batch_size',type=int,help='qaccuracy: requests per batch (default: the config\'s)')
-    parser.add_argument('--cap_parent_tests',type=int,help='qaccuracy: re-test a parent in at most N generations')
+    parser.add_argument('--cap_parent_tests',type=int,help='qaccuracy: test a policy in at most N generations, counting its first (1 = never re-test parents)')
     parser.add_argument('--dense_ahead',action='store_true',help='qaccuracy: run dense for every generation first')
     parser.add_argument('--early_stop',action='store_true',help='qaccuracy: stop clearly infeasible candidates (needs --dense_ahead)')
     args=parser.parse_args()
