@@ -32,6 +32,14 @@ class DecodePolicy:
         return (0., 1.) if self.proposal_mode == "greedy" else (0.1, 0.9)
 
 
+def plain_probability(logits, tokens, chunk=256):
+    """Softmax probability (temperature 1, no top-p) of each row's token, in row chunks."""
+    clipped = tokens.clamp(0, logits.shape[-1] - 1)
+    parts = [torch.softmax(rows.float(), dim=-1).gather(-1, ids[:, None]).squeeze(-1)
+             for rows, ids in zip(logits.split(chunk), clipped.split(chunk))]
+    return torch.cat(parts) if parts else logits.new_zeros(0, dtype=torch.float32)
+
+
 def cutoff_positions(scores, eligible, cutoff):
     """One row per request. Empty eligibility returns no commits for that row."""
     allowed = scores.float().masked_fill(~eligible, -torch.inf)
@@ -80,6 +88,10 @@ def generate(backend, prompt, attention_mask, length, policy, *, history=False, 
         eligible[masked] = valid
         if (masked.any(1) & ~eligible.any(1)).any():
             raise RuntimeError("Unfinished request has no eligible finite non-MASK proposal")
+        if policy.commit_rule == "probability_cutoff":
+            # Threshold the proposal's probability under the plain softmax. After temperature 0.1 and
+            # top-p renormalization nearly every proposal scores 1.0, and the canvas commits at once.
+            confidence = torch.where(valid, plain_probability(result.mask_logits, tokens), confidence)
         scores = torch.full(x.shape, -torch.inf, dtype=confidence.dtype, device=x.device)
         scores[masked] = confidence
         commit = cutoff_positions(scores, eligible, policy.cutoff)

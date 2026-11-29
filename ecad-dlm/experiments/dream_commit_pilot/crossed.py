@@ -1,4 +1,8 @@
-"""Full-canvas Dream-Instruct GSM8K pilot, 12 greedy decode/cache combinations."""
+"""Full-canvas Dream-Instruct GSM8K pilot, 12 decode/cache combinations (sampled proposals).
+
+With a fourth argument, a finished run's directory, only the probability-cutoff arms run and
+agreement is measured against that run's dense fixed-count answers (same questions and seeds)."""
+import json
 import os
 import sys
 from pathlib import Path
@@ -14,14 +18,17 @@ from .decoder import DecodePolicy, generate
 from .verify import CACHES
 
 
-def run(adapter, tasks, out):
+def run(adapter, tasks, out, dense_run=None):
     tasks = sorted(tasks, key=lambda t: (len(adapter.tokenizer.encode(t["prompt"])), t["task_id"]))
     if len(tasks) != 96 or any(t["gen_length"] != 256 or t["dataset"] != "gsm8k" for t in tasks):
         raise ValueError("Expected the 96 GSM8K search questions with 256-token canvases")
     dense_answers, summary = {}, {}
+    if dense_run is not None:
+        rows = json.loads((Path(dense_run) / "dense_fixed_count.json").read_text())["questions"]
+        dense_answers = {r["task_id"]: r["answer"] for r in rows}
     for cache in ("dense", "dkv_decode_r4_un", "searched_3"):
         backend = adapter.backend(CACHES[cache])
-        for cutoff in (None, .95, .9, .8):
+        for cutoff in (None, .95, .9, .8)[dense_run is not None:]:
             one = cutoff is None
             # Sampled proposals (T 0.1, top-p 0.9), as in Dream's official eval and our audits; greedy
             # decoding (the first run) left dense at 34% on these questions.
@@ -59,9 +66,11 @@ def run(adapter, tasks, out):
 
 
 if __name__ == "__main__":
-    model, dataset, output = sys.argv[1:]
+    model, dataset, output, *dense_run = sys.argv[1:]
     out = Path(output)
     save(out / "run.json", dict(model=model, dataset=dataset, gpu=torch.cuda.get_device_name(),
                                 source=os.environ["ECAD_SOURCE_COMMIT"], job=os.environ["SLURM_JOB_ID"],
-                                batch_size=8, gen_length=256, proposals="sampled", prompt_format="chat"))
-    run(DreamAdapter(model), load_tasks(dataset), out)
+                                batch_size=8, gen_length=256, proposals="sampled", prompt_format="chat",
+                                cutoff_score="plain softmax probability of the sampled proposal",
+                                dense_run=dense_run[0] if dense_run else None))
+    run(DreamAdapter(model), load_tasks(dataset), out, *dense_run)
