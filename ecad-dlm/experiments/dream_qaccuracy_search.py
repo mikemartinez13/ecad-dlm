@@ -131,6 +131,11 @@ def generation_dir(output: Path, generation: int) -> Path:
 def settings_of(config: dict) -> KVPolicyNSGA2SearchConfig:
     settings = KVPolicyNSGA2SearchConfig(**{**config["search"], "quality_objective": "constrained_qaccuracy_flops"})
     settings.validate()
+    if set(settings.block_lengths) != {0}:
+        # padded_flops charges dense's fixed 256-step schedule; a block policy that finishes in fewer
+        # forwards must be charged for the forwards it ran (deferred, 2026-11-30).
+        raise NotImplementedError("Decoding genes (block_lengths) are open, but the cost objective does not "
+                                  "yet count forwards; keep block_lengths at [0] until it does")
     return settings
 
 
@@ -205,6 +210,7 @@ def plan_first(output: Path, config: dict) -> None:
 
 def evaluate_shard(output: Path, config: dict, options: dict, generation: int, shard: int, shards: int) -> None:
     import torch
+    from dlm_kv_policy.block_decoding import generate_blocks
     from dlm_kv_policy.diffucoder_denoising_sampler import DiffuCoderDenoisingSampler, commit_schedule
     from language_models.dream_adapter import DreamAdapter
     from language_models.reasoning_tasks import score_response
@@ -266,8 +272,15 @@ def evaluate_shard(output: Path, config: dict, options: dict, generation: int, s
                     result = adapter.generate(ids, mask, generation_settings)
                 else:
                     backend = adapter.backend(genome, generation_settings)
-                    result = DiffuCoderDenoisingSampler(backend).generate(
-                        ids, attention_mask=mask, collect_diagnostics=True, **adapter.settings(generation_settings))
+                    if genome.blocks:
+                        # Fast-dLLM block decoding with the format's own proposals (dlm_kv_policy/block_decoding.py).
+                        result = generate_blocks(backend, ids, mask, length, block_length=genome.block_length,
+                                                 alg=genome.alg, threshold=genome.threshold,
+                                                 temperature=fmt["temperature"], top_p=fmt["top_p"],
+                                                 collect_diagnostics=True)
+                    else:
+                        result = DiffuCoderDenoisingSampler(backend).generate(
+                            ids, attention_mask=mask, collect_diagnostics=True, **adapter.settings(generation_settings))
                     policy, dense = padded_flops(shape, result.diagnostics["rows"], genome.refresh_depth, batch,
                                                  ids.shape[1] + length, masked)
                     policy_total, dense_total = policy_total + policy, dense_total + dense

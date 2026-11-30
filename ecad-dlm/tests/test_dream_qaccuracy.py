@@ -116,3 +116,23 @@ class QAccuracyOptimizationTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class DecodingGeneTests(unittest.TestCase):
+    def setUp(self):
+        from pathlib import Path
+        import yaml
+        self.config = yaml.safe_load(Path(__file__).parents[1].joinpath(
+            "experiments/configs/dream7b_gsm8k_qaccuracy_cs.yaml").read_text())
+
+    def test_the_dream_config_keeps_decoding_genes_off(self):
+        from experiments.dream_qaccuracy_search import settings_of
+        settings = settings_of(self.config)
+        self.assertEqual((settings.block_lengths, settings.algs), ([0], ["entropy"]))
+
+    def test_open_decoding_genes_wait_for_the_cost_objective(self):
+        from experiments.dream_qaccuracy_search import settings_of
+        self.config["search"].update(block_lengths=[0, 32], algs=["entropy", "confidence_threshold"],
+                                     thresholds=[0.8, 0.9])
+        with self.assertRaises(NotImplementedError):
+            settings_of(self.config)
