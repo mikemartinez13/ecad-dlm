@@ -44,6 +44,19 @@ class KVRefreshPolicyGenome:
     padding_window: int = 0
     entropy_threshold: float = 0.0
     entropy_scope: str = "local"
+    # Fast-dLLM's parallel decoding (dlm_kv_policy/block_decoding.py), named as upstream's arguments.
+    # block_length 0 keeps the model's own full-canvas sampler, one position per step; otherwise the
+    # canvas decodes in blocks, with alg "entropy" (one position per forward) or
+    # "confidence_threshold" (the most confident position plus every one at or above threshold).
+    block_length: int = 0
+    alg: str = "entropy"
+    threshold: float = 0.9
+
+    @property
+    def blocks(self) -> bool:
+        """Whether the policy decodes in Fast-dLLM blocks instead of the model's own sampler."""
+
+        return self.block_length > 0
 
     @property
     def wrapped(self) -> bool:
@@ -64,6 +77,10 @@ class KVRefreshPolicyGenome:
             name += f"_pad{self.padding_window}"
         if self.entropy_threshold:
             name += f"_h{self.entropy_threshold:g}{self.entropy_scope}"
+        if self.block_length:
+            name += f"_b{self.block_length}"
+            if self.alg == "confidence_threshold":
+                name += f"_ct{self.threshold:g}"
         return name
 
     def canonical(self) -> "KVRefreshPolicyGenome":
@@ -74,6 +91,11 @@ class KVRefreshPolicyGenome:
             values["protected_size"], values["protected_rule"] = 32, "split+recent"
         if not self.entropy_threshold:
             values["entropy_scope"] = "local"
+        # Thresholding is only defined in blocks (the full-canvas version lost about 50 points on Dream).
+        if not self.block_length:
+            values["alg"] = "entropy"
+        if values["alg"] == "entropy":
+            values["threshold"] = 0.9
         return KVRefreshPolicyGenome(**values)
 
     def policy(self, stop_ids: set[int] | None = None) -> Any:

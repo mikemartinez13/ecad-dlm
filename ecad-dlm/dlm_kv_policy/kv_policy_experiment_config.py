@@ -74,6 +74,10 @@ class DkvReferenceConfig:
     cache_reloading_step: int = 8
 
 
+# Objectives that free-run each candidate, so decoding genes take effect.
+FREE_RUNNING_OBJECTIVES = {"constrained_qaccuracy_flops"}
+
+
 @dataclass
 class KVPolicyNSGA2SearchConfig:
     """Small categorical search space for the code-domain KV policy."""
@@ -97,6 +101,11 @@ class KVPolicyNSGA2SearchConfig:
     padding_windows: list[int] = field(default_factory=lambda: [0])  # 0: same as the masked window
     entropy_thresholds: list[float] = field(default_factory=lambda: [0.0])  # 0: off
     entropy_scopes: list[str] = field(default_factory=lambda: ["local"])
+    # Fast-dLLM parallel decoding (upstream's argument names); the defaults keep the model's sampler.
+    # Only the free-running search evaluates these: teacher forcing replays dense's commits.
+    block_lengths: list[int] = field(default_factory=lambda: [0])  # 0: off, full canvas
+    algs: list[str] = field(default_factory=lambda: ["entropy"])  # or "confidence_threshold"
+    thresholds: list[float] = field(default_factory=lambda: [0.9])
     crossover_probability: float = 0.9
     two_gene_mutation_probability: float = 0.2
     # constrained_batched_time only (EAR_VALIDITY_STUDY.md for the thresholds).
@@ -136,6 +145,9 @@ class KVPolicyNSGA2SearchConfig:
             self.padding_windows,
             self.entropy_thresholds,
             self.entropy_scopes,
+            self.block_lengths,
+            self.algs,
+            self.thresholds,
         )
 
     def validate(self) -> None:
@@ -155,6 +167,14 @@ class KVPolicyNSGA2SearchConfig:
                 raise ValueError("cost_objective predicted_seconds needs evolution.cost_table")
         if any(padding % window for padding in self.padding_windows for window in self.masked_windows):
             raise ValueError("every evolution padding window must be a multiple of every masked window")
+        if any(value < 0 for value in self.block_lengths) or not set(self.algs) <= {"entropy", "confidence_threshold"}:
+            raise ValueError("evolution block_lengths must be non-negative and algs entropy or confidence_threshold")
+        if any(not 0 <= value <= 1 for value in self.thresholds):
+            raise ValueError("evolution thresholds must be in [0, 1]")
+        if (self.quality_objective not in FREE_RUNNING_OBJECTIVES
+                and (set(self.block_lengths) != {0} or set(self.algs) != {"entropy"})):
+            raise ValueError("decoding genes (block_lengths, algs) need the free-running search; teacher "
+                             "forcing replays dense's commits and cannot score them")
         if self.teacher_forcing_batch_size < 1:
             raise ValueError("evolution.teacher_forcing_batch_size must be positive")
         if self.teacher_forcing_batch_size > 1 and not self.dense_trajectories:
