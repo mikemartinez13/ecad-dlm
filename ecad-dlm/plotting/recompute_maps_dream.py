@@ -128,3 +128,56 @@ plt.tight_layout(rect=(0, 0.06, 1, 1))
 plt.savefig(out / "recompute_map_dream_searched.png", dpi=300, bbox_inches="tight")
 plt.savefig(out / "recompute_map_dream_searched.pdf", bbox_inches="tight")
 print("saved", out / "recompute_map_dream_searched.png")
+
+# %% dKV-Cache and the searched policy side by side, one title and one legend.
+# Each panel is drawn exactly as in its own figure above; only the shared model line moves to the figure title.
+# Every text element 15% larger than in the single figures.
+SCALE = 1.15
+plt.rcParams["font.size"] = 11 * SCALE
+fig, (left, right) = plt.subplots(1, 2, figsize=(15, 5.8))
+
+ax = left
+ax.imshow(dkv["active"], cmap=ListedColormap([CACHED, CORAL]), vmin=0, vmax=1, aspect="auto", interpolation="nearest")
+position, step = commits(dkv)
+ax.scatter(position, step, s=4, color=TEXT, linewidth=0, zorder=3)
+ax.axvline(prompt - 0.5, color="#9a9a9a", linewidth=1.5)
+ax.axvline(prompt + int(dkv["answer_end"]) - 0.5, color="#9a9a9a", linewidth=1, linestyle="--")
+ax.text(prompt / 2, -6, "prompt", ha="center", va="bottom", color="#666666")
+ax.text(prompt + int(dkv["answer_end"]) / 2, -6, "answer", ha="center", va="bottom", color="#666666")
+ax.text(prompt + (int(dkv["answer_end"]) + 256) / 2, -6, "end-of-text padding", ha="center", va="bottom", color="#666666")
+ax.set_xlabel("Token Position")
+ax.set_ylabel("Denoising step")
+ax.annotate("masked rows recomputed\nat every step", (235, 60), ha="center", va="center", color="white", fontweight="bold")
+ax.annotate("full refresh every 4 steps", (110, 205), ha="center", va="center", color=TEXT,
+            bbox=dict(boxstyle="round,pad=0.3", facecolor="white", edgecolor="none"))
+
+ax = right
+ax.imshow(searched["active"], cmap=ListedColormap([CACHED, TEAL]), vmin=0, vmax=1, aspect="auto", interpolation="nearest")
+position, step = commits(searched)
+ax.scatter(position, step, s=4, color=TEXT, linewidth=0, zorder=3)
+ax.axvline(prompt - 0.5, color="#9a9a9a", linewidth=1.5)
+ax.axvline(prompt + int(searched["answer_end"]) - 0.5, color="#9a9a9a", linewidth=1, linestyle="--")
+ax.text(prompt / 2, -6, "prompt", ha="center", va="bottom", color="#666666")
+ax.text(prompt + int(searched["answer_end"]) / 2, -6, "answer", ha="center", va="bottom", color="#666666")
+ax.text(prompt + (int(searched["answer_end"]) + 256) / 2, -6, "end-of-text padding", ha="center", va="bottom", color="#666666")
+ax.set_xlabel("Token Position")
+ax.set_ylabel("Denoising step")
+ax.annotate("the 4 likeliest end-of-text\nrows stay fresh", (190, 45), xytext=(232, 30), color=TEXT, va="center",
+            arrowprops=dict(arrowstyle="-", color="#666666", linewidth=0.8),
+            bbox=dict(boxstyle="round,pad=0.3", facecolor="white", edgecolor="none"))
+ax.annotate("the 8 likeliest next tokens\nand neighbours of new\ncommits stay fresh", (236, 176), xytext=(232, 110), color=TEXT, va="center",
+            arrowprops=dict(arrowstyle="-", color="#666666", linewidth=0.8),
+            bbox=dict(boxstyle="round,pad=0.3", facecolor="white", edgecolor="none"))
+ax.annotate("full refresh every 32 steps", (100, 192), xytext=(70, 222), color=TEXT, va="center",
+            arrowprops=dict(arrowstyle="-", color="#666666", linewidth=0.8),
+            bbox=dict(boxstyle="round,pad=0.3", facecolor="white", edgecolor="none"))
+
+handles = [Patch(color=CORAL, label="Recomputed (dKV-Cache)"), Patch(color=TEAL, label="Recomputed (NSGA-II optimized)"),
+           Patch(color=CACHED, label="Read from cache"),
+           Line2D([], [], marker="o", color=TEXT, linestyle="none", markersize=4, label="Token committed")]
+fig.legend(handles=handles, loc="lower center", ncol=4, frameon=False, bbox_to_anchor=(0.5, -0.01))
+plt.tight_layout(rect=(0, 0.06, 1, 1))
+plt.savefig(out / "recompute_map_dream_dkv_vs_searched.png", dpi=300, bbox_inches="tight")
+plt.savefig(out / "recompute_map_dream_dkv_vs_searched.pdf", bbox_inches="tight")
+print("saved", out / "recompute_map_dream_dkv_vs_searched.png")
+plt.rcParams["font.size"] = 11
